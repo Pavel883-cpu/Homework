@@ -1,0 +1,19 @@
+start: statement+
+
+statement: const_decl | key_value
+
+const_decl: NAME ":" value ";"
+key_value: NAME ":" value ";"
+
+array: "'" "(" value* ")"
+
+value: NUMBER -> number
+     | "$" "{" NAME "}" -> const_ref
+     | array
+
+NAME: /[a-z]+/
+NUMBER: /\d*\.?\d+/
+
+COMMENT: /--[^\n]*/
+%ignore COMMENT
+%ignore /[ \t\n]+/
