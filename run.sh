@@ -1,2 +1,2 @@
 #!/bin/bash
-py src/main.py
+python3 src/main.py -i examples/game.conf

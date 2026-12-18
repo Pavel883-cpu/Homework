@@ -1,19 +1,30 @@
-start: statement+
+start: statement*
 
-statement: const_decl | key_value
+?statement: const_decl
+          | dict_val
 
-const_decl: NAME ":" value ";"
-key_value: NAME ":" value ";"
+const_decl: NAME "<-" value ";"
 
-array: "'" "(" value* ")"
+?value: NUMBER        -> number
+      | dict_val
+      | const_expr
 
-value: NUMBER -> number
-     | "$" "{" NAME "}" -> const_ref
-     | array
+dict_val: "table" "(" "[" [pair ("," pair)* ","?] "]" ")"
+pair: NAME "=" value
 
-NAME: /[a-z]+/
-NUMBER: /\d*\.?\d+/
+const_expr: "?" "(" op arg+ ")"
+!op: "+" | "-" | "mod" | "min"
+?arg: NUMBER        -> number
+    | NAME          -> var_ref
+    | const_expr
 
-COMMENT: /--[^\n]*/
-%ignore COMMENT
-%ignore /[ \t\n]+/
+NAME: /[_A-Z][_a-zA-Z0-9]*/
+NUMBER: /\d*\.\d+/
+
+COMMENT_SINGLE: /\/\/[^\n]*/
+COMMENT_MULTI: /\|#[\s\S]*?#\|/
+
+%import common.WS
+%ignore WS
+%ignore COMMENT_SINGLE
+%ignore COMMENT_MULTI

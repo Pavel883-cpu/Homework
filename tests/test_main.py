@@ -1,32 +1,35 @@
-import subprocess
-import sys
+"""Автотесты для транслятора конфигурационного языка (Вариант 30)."""
 
-def test_game_config():
-    """Тест конфигурации игры."""
-    with open("examples/game.conf", "r") as f:
-        input_data = f.read()
+import pytest
+from src.main import translate
 
-    result = subprocess.run(
-        [sys.executable, "src/main.py"],
-        input=input_data,
-        capture_output=True,
-        text=True
-    )
-    assert result.returncode == 0
-    assert "width: 1920.0" in result.stdout
-    assert "10.0" in result.stdout
 
-def test_constants_substitution():
-    """Тест подстановки констант."""
-    with open("examples/constants.conf", "r") as f:
-        input_data = f.read()
+def test_full_syntax() -> None:
+    """Проверяет словари, комментарии, константы и префиксные операции."""
+    src = """
+    // Однострочный комментарий
+    |# Многострочный #|
+    A <- 10.0;
+    B <- 3.0;
+    table([
+        Sum = ?(+ A 5.0),
+        Diff = ?(- A B),
+        Rem = ?(mod A B),
+        MinVal = ?(min A B 1.5),
+        Nested = table([
+            Flag = .5
+        ])
+    ])
+    """
+    out = translate(src)
+    assert "Sum: 15.0" in out
+    assert "Diff: 7.0" in out
+    assert "Rem: 1.0" in out
+    assert "MinVal: 1.5" in out
+    assert "Flag: 0.5" in out
 
-    result = subprocess.run(
-        [sys.executable, "src/main.py"],
-        input=input_data,
-        capture_output=True,
-        text=True
-    )
-    assert result.returncode == 0
-    assert "100.0" in result.stdout
-    assert "2.5" in result.stdout
+
+def test_syntax_error() -> None:
+    """Проверяет выявление синтаксической ошибки."""
+    with pytest.raises(Exception):
+        translate("table([ invalid = 123 ])")

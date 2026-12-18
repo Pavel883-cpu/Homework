@@ -1,75 +1,91 @@
+"""Транслятор учебного конфигурационного языка в YAML (Вариант 30)."""
+
+import argparse
 import sys
+from pathlib import Path
 import yaml
-from lark import Lark, Tree, Token
+from lark import Lark, Transformer, LarkError
 
-with open("src/grammar.lark", "r", encoding="utf-8") as f:
-    grammar = f.read()
 
-parser = Lark(grammar, parser="earley")
-CONSTANTS = {}
+class ConfigTransformer(Transformer):
+    """Вычисляет константные выражения и строит словарь."""
 
-def extract_value(node):
-    """Рекурсивно достает значение из узла."""
-    if isinstance(node, Tree):
-        if node.data == "value":
-            return extract_value(node.children[0])
-        if node.data == "number":
-            return float(node.children[0].value)
-        if node.data == "array":
-            res = []
-            for child in node.children:
-                res.append(extract_value(child))
-            return res
-        if node.data == "const_ref":
-            name = str(node.children[0])
-            if name not in CONSTANTS:
-                err = f"Константа '{name}' не объявлена!"
-                raise ValueError(err)
-            return CONSTANTS[name]
-            
-    if isinstance(node, Token):
-        if node.type == "NUMBER":
-            return float(node.value)
-        return str(node.value)
-        
-    return node
+    def __init__(self) -> None:
+        super().__init__()
+        self.consts: dict[str, object] = {}
 
-def main():
-    """Точка входа."""
-    input_text = sys.stdin.read()
-    if not input_text.strip():
-        print("Ошибка: пустой ввод.")
-        sys.exit(1)
+    def number(self, items: list) -> float:
+        """Преобразует токен числа в float."""
+        return float(items[0])
+
+    def var_ref(self, items: list) -> object:
+        """Возвращает значение объявленной константы."""
+        name = str(items[0])
+        if name not in self.consts:
+            raise ValueError(f"Неизвестная константа: {name}")
+        return self.consts[name]
+
+    def const_decl(self, items: list) -> None:
+        """Сохраняет константу в таблицу символов."""
+        self.consts[str(items[0])] = items[1]
+        return None
+
+    def pair(self, items: list) -> tuple[str, object]:
+        """Формирует пару ключ-значение словаря."""
+        return (str(items[0]), items[1])
+
+    def dict_val(self, items: list) -> dict:
+        """Собирает словарь из пар."""
+        return dict(items)
+
+    def op(self, items: list) -> str:
+        """Возвращает имя операции или функции."""
+        return str(items[0])
+
+    def const_expr(self, items: list) -> float:
+        """Вычисляет префиксное константное выражение."""
+        operator, args = items[0], items[1:]
+        if operator == "+":
+            return sum(args)
+        if operator == "-":
+            return args[0] - args[1] if len(args) > 1 else -args[0]
+        if operator == "mod":
+            return args[0] % args[1]
+        if operator == "min":
+            return min(args)
+        raise ValueError(f"Неизвестная операция: {operator}")
+
+    def start(self, items: list) -> dict:
+        """Объединяет корневые словари документа."""
+        result = {}
+        for item in items:
+            if isinstance(item, dict):
+                result.update(item)
+        return result
+
+
+def translate(text: str) -> str:
+    """Переводит входной текст на учебном языке в YAML."""
+    grammar_path = Path(__file__).parent / "grammar.lark"
+    parser = Lark(grammar_path.read_text(encoding="utf-8"), parser="lalr")
+    tree = parser.parse(text)
+    data = ConfigTransformer().transform(tree)
+    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+
+
+def main() -> None:
+    """Точка входа CLI."""
+    parser = argparse.ArgumentParser(description="Транслятор в YAML (Вар. 30)")
+    parser.add_argument("-i", "--input", required=True, help="Входной файл")
+    args = parser.parse_args()
 
     try:
-        tree = parser.parse(input_text)
-        result_dict = {}
-        
-        for statement in tree.children:
-            if not isinstance(statement, Tree):
-                continue
-            if not statement.children:
-                continue
-                
-            child = statement.children[0]
-            
-            if child.data in ("const_decl", "key_value"):
-                name = str(child.children[0])
-                value = extract_value(child.children[1])
-                CONSTANTS[name] = value
-                result_dict[name] = value
-                
-        yaml_str = yaml.dump(
-            result_dict, 
-            default_flow_style=False, 
-            allow_unicode=True
-        )
-        print(yaml_str)
-
-    except Exception as e:
-        err_msg = f"ОШИБКА ПАРСИНГА: {e}"
-        print(err_msg)
+        raw = Path(args.input).read_text(encoding="utf-8")
+        print(translate(raw), end="")
+    except (OSError, LarkError, ValueError) as exc:
+        print(f"Ошибка: {exc}", file=sys.stderr)
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
